@@ -104,5 +104,13 @@
     "tracks": [
       "B"
     ]
+  },
+  {
+    "date": "2026-11-29",
+    "title": "Track A weekly review: sales are carried out when they are decided",
+    "summary": "The weekly review of Track A holdings recorded its decisions without carrying out the sales. Three decisions to sell, recorded between 2026-08-30 and 2026-10-04, were not carried out at the time; each holding was sold later by a daily run. Sales are now carried out as they are recorded; see corrections/2026-11-29-track-a-weekly-review-sales.md. Performance figures were not affected.",
+    "tracks": [
+      "A"
+    ]
   }
 ]
