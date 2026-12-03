@@ -423,7 +423,9 @@ the GP or IC has four options:
    at conviction-implied target. `dispose_list` entries carry
    `reason_class = make_room`. Track B only — the GP equivalent is the
    Phase A → Phase B → Phase C iterative subtractive flow within the
-   batch evaluator, subject to the cost-to-trade test (§5.1).
+   batch evaluator. In it, purchases of the cycle are withdrawn or made
+   smaller before any holding is sold (§5.2), and a sale of a holding is
+   subject to the cost-to-trade test (§5.1).
 4. **Defer.** Track B may return the memo to the queue. Track A's batch
    does not defer; it produces a decision per memo or records a
    validation failure.
@@ -432,12 +434,13 @@ Below the conviction-1 floor (1%), the action is `reject_capacity`.
 
 ### 5.1  Cost-to-Trade Test (Track A)
 
-*In force from 22 November 2026 (UTC).* When the purchases the GP accepts
-in a cycle would breach a cap, the batch evaluator proposes sales to
-restore compliance. A sale of a name bought in the same cycle is netted
-against its purchase and costs nothing. A sale of a name held before the
-cycle, made so that a new purchase can stand, is a switch: 25 basis points
-to sell and 25 to buy (§1.4), 50 basis points of the amount switched.
+*In force from 22 November 2026 (UTC). Revised from 3 December 2026 (UTC)
+with §5.2.* When the purchases the GP accepts in a cycle would breach a
+cap, the batch evaluator restores compliance by withdrawing purchases, by
+selling holdings, or both (§5.2). Withdrawing a purchase costs nothing,
+because nothing has been bought. A sale of a name held before the cycle,
+made so that a new purchase can stand, is a switch: 25 basis points to
+sell and 25 to buy (§1.4), 50 basis points of the amount switched.
 
 A switch stands only if it passes a test computed in code. The model
 proposes which holding to sell. It does not apply the test and cannot
@@ -478,13 +481,16 @@ told apart from that movement. A gap equal to the hurdle fails.
 reviewer-approved memo, or its latest is more than 30 days old at the
 cycle date, the test fails and the holding is kept.
 
-**Pairing.** Each proposed sale is tested against the weakest surviving
-purchase among those that add weight to a cap the sale would ease: the
-one with the lowest market-relative expected return. If the test fails,
-that purchase is rejected and the test is repeated against the next
-weakest. A sale that is still needed for compliance when no purchase is
-left to reject stands untested, because the caps above are hard limits. A
-proposed sale that compliance does not need is dropped.
+**Pairing.** A sale is tested after the cycle's withdrawals have been
+applied, and only if a cap is still breached (§5.2). Each proposed sale is
+tested against the weakest surviving purchase among those that add weight
+to a cap the sale would ease: the one with the lowest market-relative
+expected return. If the test fails, that purchase is rejected and the test
+is repeated against the next weakest. A sale that is still needed for
+compliance when no purchase is left to reject stands untested, because the
+caps above are hard limits. A proposed sale that compliance does not need
+is dropped. That includes a sale which passed the test against a purchase
+that was rejected later in the cycle (§5.2).
 
 **Scope.** The test applies to cap-resolution sales only. Disposals in the
 weekly rebalance (§9.1) are exits on the thesis and are not tested. Track B
@@ -505,6 +511,56 @@ of positions sold, and turnover.
 *Future enhancement.* The review does not yet report the return on the
 holdings the test kept against the purchases it blocked.
 
+### 5.2  Withdrawals and Sales in Cap Resolution (Track A)
+
+*In force from 3 December 2026 (UTC).*
+
+When cap resolution runs, nothing in the cycle has yet been bought. The GP
+can do two different things to bring the portfolio back within its caps,
+and they are recorded differently.
+
+**Withdrawal.** A purchase accepted in the cycle is made smaller or
+cancelled. It costs nothing. A withdrawal reaches only what the cycle
+added: it can take a name back to the weight it had before the cycle and
+no lower. It is recorded on the purchase itself, not as a sale. A
+cancelled purchase becomes a `reject` with `reason_class =
+reject_capacity`. A purchase made smaller becomes an
+`accept_with_downgrade` with `reason_class = downgrade_concentration` and
+the binding cap named. The reason text states the withdrawal and the GP's
+reason for it. A purchase left with less than one board lot to buy (§8.3),
+or a new name left below the minimum position (§5), is cancelled.
+
+**Sale.** Part or all of a holding that was in the portfolio before the
+cycle is sold, to a weight below the one it had before the cycle. It is
+recorded as a `cap_resolution_a` decision and is subject to §5.1.
+
+**Order.** Withdrawals are applied first, in the order the GP gives them,
+until the caps are met. A sale is considered only if a cap is still
+breached. Where the GP proposes to take a holding below its weight before
+the cycle, and that holding was topped up in the cycle, the top-up is
+withdrawn first and the caps are checked again before the sale is tested.
+A name is not bought and sold in one cycle.
+
+**Applied in code.** The GP proposes. The split between withdrawal and
+sale is made in code from each name's weight before the cycle, whichever
+of the two the GP calls its proposal. No sale can be recorded for a name
+that was not held before the cycle.
+
+**No sale without a purpose.** Before the cycle's decisions are recorded,
+the portfolio is rebuilt from its state before the cycle and the purchases
+that finally stand. A sale stands only if a cap would be breached without
+it.
+
+**Check before recording.** Before a sale is recorded and published, the
+platform confirms that the position to be sold exists. If it does not, the
+decision is not recorded and the run is reported as failed (§10.2). The
+same check applies to sales in the weekly rebalance (§9.1) and in Track B.
+
+Before 3 December 2026 a withdrawal was written as a sale of the same name
+and cancelled against its purchase afterwards. In two cycles that step
+left a sale standing after every purchase in the cycle had been rejected.
+See `corrections/2026-12-03-track-a-sales-without-a-purchase.md`.
+
 ---
 
 ## 6  Decision Vocabulary
@@ -522,7 +578,7 @@ persisted to the `decisions` SQLite table.
 | memo_triggered_b | B | Specialist memo (reviewer-approved) | Per-memo IC decision via queue |
 | rebalance_a | A | Weekly Track A rebalance batch | Sunday 19:00 SGT cycle |
 | rebalance_b | B | Per-position 24h Track B window | Operator decides each via IC CLI |
-| cap_resolution_a | A | GP subtractive iteration during batch | Trim other holdings to clear caps for new accepts, subject to §5.1 |
+| cap_resolution_a | A | GP subtractive iteration during batch | Sale of a holding held before the cycle, to clear caps for new accepts; subject to §5.1 and §5.2. A purchase of the cycle is withdrawn on its own record, not sold (§5.2) |
 
 ### 6.2  Actions
 
@@ -548,11 +604,11 @@ Reason class is required on every decision. The vocabulary is fixed:
 |---|---|
 | accept_routine | accept_as_proposed (standard accept within caps) |
 | accept_caveated | accept_as_proposed (accept with explicit caveats) |
-| downgrade_concentration | accept_with_downgrade (cap-driven; `binding_constraint` required) |
+| downgrade_concentration | accept_with_downgrade (cap-driven; `binding_constraint` required). Includes a purchase made smaller in cap resolution (§5.2) |
 | downgrade_judgement | accept_with_downgrade (judgement-driven; `binding_constraint` must be null) |
 | reject_thesis_disagreement | reject |
 | reject_better_alternative | reject |
-| reject_capacity | reject (below conviction-1 floor after ceiling, or no capacity can be made for the purchase: §5.1) |
+| reject_capacity | reject (below conviction-1 floor after ceiling; no capacity can be made for the purchase: §5.1; or the purchase was withdrawn in cap resolution: §5.2) |
 | reject_other | reject |
 | invalidation_triggered | partial_dispose, complete_dispose (rebalance) |
 | thesis_decay | partial_dispose, complete_dispose (rebalance) |
@@ -1174,6 +1230,13 @@ and §2.1 and §13.6 were revised with it. The change took effect on
 23 November 2026 (UTC) and is recorded in `platform_changes.json`. The
 date this text was committed is in the repository history.
 
+*Amended for the platform change of 3 December 2026.* §5.2 is new, and §5,
+§5.1, §6.1, §6.3 and §13.6 were revised with it. The change corrects a
+fault and took effect on 3 December 2026 (UTC). It is recorded in
+`platform_changes.json` and in
+`corrections/2026-12-03-track-a-sales-without-a-purchase.md`. The date this
+text was committed is in the repository history.
+
 ### 13.1  Quarterly Review
 
 **Quarter definition.** Quarters follow the calendar: Q1 (Jan–Mar), Q2
@@ -1442,7 +1505,7 @@ to version.
 | Agent role | Prompt | Env var | Default |
 |---|---|---|---|
 | GP (per-memo) | `GP_PHASE_A_PROMPT` | `GP_PHASE_A_VERSION` | `v2` |
-| GP (cap resolution) | `GP_PHASE_C_PROMPT` | `GP_PHASE_C_VERSION` | `v2` |
+| GP (cap resolution) | `GP_PHASE_C_PROMPT` | `GP_PHASE_C_VERSION` | `v3` |
 | Specialist (equity REIT) | `EQUITY_REIT_SYSTEM_PROMPT` | `SPECIALIST_PROMPT_VERSION` | `v1` |
 | Specialist (revision after review) | `REVISION_SYSTEM_PROMPT` | `REVISION_PROMPT_VERSION` | `v1` |
 | Memo reviewer | `REVIEWER_SYSTEM_PROMPT` | `REVIEWER_PROMPT_VERSION` | `v2` |
@@ -1486,10 +1549,31 @@ memos that had failed review: none failed under the new rule; seven were
 revised once, and four of the seven were then approved on both of two
 further reviews. Baseline: reviewer v1.
 
+**GP cap resolution v3, 3 December 2026.** Trigger: a fault. In the cycles
+of 29 November and 2 December 2026 (UTC) Track A sold a holding although
+every purchase in the cycle had been rejected and no cap was breached
+(§5.2 and the correction note it cites). The v2 prompt told the GP that a
+purchase could be taken back by listing a sale of the same name, and did
+not show what each holding weighed before the cycle. Change: the Phase C
+prompt has two actions, withdrawal and sale, and its output has a list for
+each. Phase C is shown each name's weight before the cycle and what the
+cycle added. The split between the two, their order and the final check
+(§5.2) are applied in code and do not depend on the prompt. Phase A is
+unchanged at v2. Expected effect: no sale of a name bought in the same
+cycle; no sale that outlasts the purchases it was for; and some purchases
+made smaller that would previously have been rejected in full. Tested
+before deployment by replaying both cycles through the changed code, with
+the v3 prompt answered by the live model, once each: in both the GP
+withdrew purchases and proposed no sale. No holding was sold, and in the
+cycle of 2 December one purchase stood at a reduced size. Baseline: v2.
+
 Vintage bumps are at most quarterly. Each is documented with its trigger,
 the change, the expected effect, and the baseline prompt version against
 which the change will be measured. **Bumps are not a productivity metric.
-The correct outcome of a quarter's review may be zero bumps.**
+The correct outcome of a quarter's review may be zero bumps.** The limit
+applies to changes made to improve results. The correction of a fault is
+made when the fault is found, and is documented in the same way. GP cap
+resolution v3 is such a correction.
 
 Bump triggers — any one is sufficient:
 

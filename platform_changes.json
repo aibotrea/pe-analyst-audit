@@ -112,5 +112,13 @@
     "tracks": [
       "A"
     ]
+  },
+  {
+    "date": "2026-12-03",
+    "title": "Track A cap resolution: a purchase of the cycle is withdrawn, not sold",
+    "summary": "When Track A's purchases would breach a limit, it can now take a purchase back, in full or in part, on the purchase's own record. Before this date that was written as a sale of the same name and cancelled afterwards. In the cycles of 2026-11-29 and 2026-12-02 that step left a sale of a holding standing after every purchase in the cycle had been rejected; see corrections/2026-12-03-track-a-sales-without-a-purchase.md. A sale is now recorded only for a holding held before the cycle, and only if a limit would be breached without it. METHODOLOGY 5.2.",
+    "tracks": [
+      "A"
+    ]
   }
 ]
