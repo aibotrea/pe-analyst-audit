@@ -317,6 +317,17 @@ market say. Category B inputs are reproducible — anyone applying the
 same method to the same observed data should reach the same number.
 Category C inputs are where analytical judgement lives.
 
+**Fundamentals block.** *In force from 9 December 2026 (UTC).* Where the
+platform holds checked figures from the issuer's latest results filing,
+the analyst receives them in a fundamentals block: each figure with its
+value, unit, period, basis, source filing and a verbatim quote from that
+filing. The platform extracts the figures once for each results filing and
+accepts a figure only if the quote is found in the filing and the value is
+found in the quote. Figures from the block are Category A. The block also
+gives a trailing yield: the latest reported DPU, annualised, divided by
+the last stored close (at most 10 days old). It is computed from two
+observed figures, is used as Category A, and the block states the formula.
+
 Each Category C input must state, in the memo:
 
 - The specific assumption (e.g. "rental growth of 3% p.a. for years 1-3")
@@ -341,6 +352,50 @@ a `status`, an `override` integer in `[-2, 0]` (downward only), and a
 `rationale`. Gate identity is checked against
 `analysis/equity_reit_framework.json` — a gate id that is not in the
 framework registry is rejected at the mechanical reviewer.
+
+*Revised from 9 December 2026 (UTC).* The framework has five gates. A
+gate's status is `pass`, `fail` or `info` (evidence missing). A fourth
+status, `flag`, applies only to the two gates scored by the platform.
+
+**Gates scored by the platform.** Where the fundamentals block (§3.5) holds
+their inputs, the platform sets the status and evidence of two gates, and
+the analyst cannot change them.
+
+- *Leverage within limit.* The issuer's stated ratio, quoted from the
+  filing, against the limit for its market: Singapore 50% aggregate
+  leverage and an interest cover of at least 1.5x (MAS, 28 November 2024);
+  Hong Kong 50% gearing (SFC); Japan 55% and Australia 40%, which are
+  platform conventions, not regulatory limits. The memo cites the basis of
+  each limit. Where a Japanese filing states no ratio, the platform
+  computes debt over total assets from the balance sheet and marks the
+  result as computed. The platform also recomputes debt over total assets
+  as a check, and shows a gap of more than 1 point.
+- *Distribution coverage.* The share of the distribution not paid from the
+  period's recurring earnings: `pass` at 10% or less, `flag` above 10% up
+  to 25%, `fail` above 25%. Australia: 1 − FFO / DPU. Japan: 1 − recurring
+  earnings / distribution, where recurring earnings are net income less
+  gains on property sales, plus losses on sale and impairments;
+  distributions in excess of profit and draws on reserves count as
+  non-recurring. Singapore and Hong Kong: one-off gains, income support
+  and released retentions, as a share of the distribution, taken from the
+  distribution statement. An amount labelled "distribution from capital"
+  is shown with the issuer's explanation and not counted, because it is a
+  tax classification of overseas income. Where an input fails its check,
+  the status is `info`.
+
+Where no block exists for a name, the analyst scores all five gates from
+the evidence available, with `pass`, `fail` or `info`.
+
+**Gates scored by the analyst.** Sponsor quality, asset quality and
+concentration, and management alignment take `pass`, `fail` or `info`
+only.
+
+**Override.** The override on every gate is the analyst's judgement,
+including on the two gates scored by the platform. Where one of those two
+is at `flag` or `fail`, or an override is applied to it at any status, the
+analyst gives a reason of 20 to 1,200 characters (`override_reason`), and
+the mechanical reviewer rejects a memo without one. The platform does not
+recompute conviction from gate status.
 
 Cumulative override floor is `-4` across all gates; per-gate maximum is
 `-2`. Override is downward only — gates can reduce conviction below the
@@ -651,10 +706,12 @@ carry `cycle_id = null` (schema-enforced).
 
 ### 6.7  Framework Version
 
-Every memo carries `framework_version` (e.g. `equity_reit_v1@1.0`)
+Every memo carries `framework_version` (e.g. `equity_reit_v1@1.1`)
 populated from `analysis/framework.py::get_framework_version()`. The
 field name in the memo JSON is `framework_slug`. Decisions also carry
-the framework version under which the memo was produced.
+the framework version under which the memo was produced. Version 1.1,
+from 9 December 2026 (UTC), changed the leverage and coverage gates
+(§3.6); memos before it carry 1.0.
 
 ---
 
@@ -1237,6 +1294,13 @@ fault and took effect on 3 December 2026 (UTC). It is recorded in
 `corrections/2026-12-03-track-a-sales-without-a-purchase.md`. The date this
 text was committed is in the repository history.
 
+*Amended for the platform change of 9 December 2026.* §3.6 was rewritten,
+and §3.5, §6.7 and §13.6 were revised with it. The change corrects a fault
+and took effect on 9 December 2026 (UTC). It is recorded in
+`platform_changes.json`. Memos stored between that date and the commit of
+this text were produced under these rules. The date this text was
+committed is in the repository history.
+
 ### 13.1  Quarterly Review
 
 **Quarter definition.** Quarters follow the calendar: Q1 (Jan–Mar), Q2
@@ -1567,13 +1631,36 @@ the v3 prompt answered by the live model, once each: in both the GP
 withdrew purchases and proposed no sale. No holding was sold, and in the
 cycle of 2 December one purchase stood at a reduced size. Baseline: v2.
 
+**Specialist v1, revised in place, 9 December 2026.** Trigger: a fault. The
+framework's coverage gate tested DPU against AFFO, which Singapore, Hong
+Kong and Japanese issuers do not report; its Singapore leverage limit
+predated the MAS rule of 28 November 2024; similar ratios were scored
+differently across memos; and in November 113 of 123 memos left the
+coverage gate at `info`. Change: the prompt gains a section on the
+fundamentals block (§3.5). The analyst reads the block's figures as
+Category A, does not set the status of the two gates scored by the
+platform (§3.6), and decides the override on them with a reason of at most
+1,200 characters. A rule added the same day limits the three
+analyst-scored gates to `pass`, `fail` or `info`, after a memo in the first
+live batch put `flag` on one of them and failed mechanical review. The
+version label stays `v1`. Memos from 9 December 2026 (UTC) were produced
+under the revised text and carry framework 1.1 (§6.7). Expected effect:
+the two gates at `pass`, `flag` or `fail` wherever the filing holds their
+inputs; more Category A inputs per memo; conviction set on filed figures.
+Tested before deployment on eight names, nothing stored: eight of eight
+memos valid; the analyst's status equal to the platform's on sixteen of
+sixteen gates; the three reasons required all given; eight of eight passed
+mechanical review and were approved by the reviewer, one after a revision.
+Baseline: v1 as of 5 December 2026.
+
 Vintage bumps are at most quarterly. Each is documented with its trigger,
 the change, the expected effect, and the baseline prompt version against
 which the change will be measured. **Bumps are not a productivity metric.
 The correct outcome of a quarter's review may be zero bumps.** The limit
 applies to changes made to improve results. The correction of a fault is
 made when the fault is found, and is documented in the same way. GP cap
-resolution v3 is such a correction.
+resolution v3 and the specialist revision of 9 December 2026 are such
+corrections.
 
 Bump triggers — any one is sufficient:
 

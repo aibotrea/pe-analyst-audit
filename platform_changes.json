@@ -120,5 +120,14 @@
     "tracks": [
       "A"
     ]
+  },
+  {
+    "date": "2026-12-09",
+    "title": "Filed figures given to the analyst; leverage and coverage scored by the platform",
+    "summary": "The analyst now receives the latest results filing's figures, each checked against a quote from the filing, and the platform scores the leverage and distribution coverage gates from them. Leverage tests the issuer's stated ratio against the limit for its market; coverage measures the share of the distribution not paid from recurring earnings. The analyst still decides what a result means for conviction and must give a reason. Before this date the analyst scored both gates itself, and most memos left coverage unscored. Framework equity_reit_v1@1.1. METHODOLOGY 3.5, 3.6, 13.6.",
+    "tracks": [
+      "A",
+      "B"
+    ]
   }
 ]
