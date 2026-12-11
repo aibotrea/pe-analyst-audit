@@ -911,6 +911,20 @@ published DTB3 rate.
 `unrealised_pnl` is computed at the close of each business day for
 reporting and rebalance purposes.
 
+**Stored prices.** A stored closing price is the price at which the
+security traded on that day. It is not adjusted for distributions, which
+are booked in the ledgers (§8.6, §8.7), and it is not restated when a
+later distribution or split occurs. The daily update re-reads the last
+five sessions, because the data vendor publishes some closes late; once
+a date has left that window its stored close is final. Splits and
+consolidations are recorded in their own table. Valuation multiplies
+the units held on a date by that date's close and needs no adjustment.
+Wherever the prices of two dates are compared (volatility and beta,
+the scoring of decisions, the market backdrop of the quarterly review)
+the split table is applied, so that a split is not read as a price
+move. A split in a held name raises an alert; the position's units are
+not adjusted automatically.
+
 `distributions_lifetime` is the gross USD value of every distribution
 received, fixed at posting FX (§8.6). It is a term **distinct** from
 `accrued_cash_interest`: the former is income received from the holdings,
@@ -989,10 +1003,26 @@ USD. Two figures are published side by side for every period:
 - `benchmark_twr_usd` — the benchmark restated to USD at point-in-time
   rates (§1.3), which is the like-for-like comparison against a USD book.
 
-The **difference between the two active-return figures is the currency
-contribution**, isolated and reported rather than disclaimed. Neither is
-suppressed: the native-currency figure is what the instrument did, and the
-USD figure is what a USD investor would have experienced.
+Active return is the track's return minus `benchmark_twr_usd`. Neither
+benchmark figure is suppressed: the native-currency figure is what the
+London quote did, and the USD figure is what a USD investor would have
+experienced. The difference between the two is the move of GBP against
+USD over the window. It is not the currency effect of the fund's
+holdings, which are Japanese, Australian, Hong Kong and Singapore
+assets, and it is not reported as one.
+
+**Currency and local return.** The weekly reports (§10.3) show each
+return with its split into a currency part and a local part. For a
+track the split is taken from the records: the currency part is the
+value of open positions, sale proceeds and distributions at the
+exchange rates that applied, minus their value at each leg's entry
+rate. For the benchmark it is an estimate and is labelled as one: the
+fund's currency weights, from the issuer's holdings file, times each
+currency's move against USD, in weekly steps, each step using the
+latest weights dated on or before it. The report states the date of
+the weights. A currency for which the platform stores no rate counts
+as unchanged, and its weight is stated. The active currency part is
+the track's minus the benchmark's.
 
 **The currency term is noisy over short windows.** An endpoint-to-endpoint
 return measured over a few weeks can have its FX component change sign on
@@ -1095,11 +1125,22 @@ portfolio-only headline notification via OpenClaw to phone.
 
 | Report | OpenClaw headline (phone) | Email content |
 |---|---|---|
-| Track A weekly status | Positions count, NAV, total invested %, idle cash %, country exposure, sector exposure | Full position list with weight, conviction, days held; exposures vs caps (observational); year-to-date and since-inception TWR against the benchmark on both currency bases (§8.7); week's GP decisions summary |
-| Track B weekly status | Same metrics + queue pending count | Same as Track A + week's IC decisions summary + queue ageing |
+| Track A weekly status | NAV; return against the benchmark in USD and the active return; number of decisions in the week | NAV, invested at market and at cost, cash, distributions received; country and sector exposure at market; return, benchmark total return in USD and active return, each split into currency and local parts (§8.7), with the benchmark in GBP for reference; the week's GP decisions |
+| Track B weekly status | Same + queue pending count | Same as Track A + the week's IC decisions + queue ageing + open rebalance windows |
 | Platform technical | None — email only | DAG run summary, ingestion freshness per source, atomicity reconciliation result, Restic backup status, SQLite integrity check, disk usage, ChromaDB collection counts |
 
 OpenClaw headlines contain zero technical or DAG content.
+
+**Source and date of the figures.** Every figure in the Track A and
+Track B reports is computed from stored records by the method of the
+quarterly review (§13.1), at the last close before the report day, and
+the report states that date. A report makes no live price or
+exchange-rate request, so any figure in it can be computed again later
+for its date. A price update at 08:15 SGT on Sunday re-reads the week's
+last sessions first, so that Friday's closes and exchange rates are
+final values and not the mid-session values stored on Friday evening.
+In the first calendar year the reports show the since-inception window
+only, because year to date would repeat it (§8.7).
 
 Return figures follow §8.7: windows are clamped to inception, and any
 figure that cannot be computed is reported as `n/a`, never as zero.
@@ -1300,6 +1341,12 @@ and took effect on 9 December 2026 (UTC). It is recorded in
 `platform_changes.json`. Memos stored between that date and the commit of
 this text were produced under these rules. The date this text was
 committed is in the repository history.
+
+*Amended for the platform change of 11 December 2026.* §8.5, §8.7 and
+§10.3 were revised. The change corrects a fault in how closing prices were
+stored and took effect on 11 December 2026 (UTC). It is recorded in
+`platform_changes.json`. The date this text was committed is in the
+repository history.
 
 ### 13.1  Quarterly Review
 

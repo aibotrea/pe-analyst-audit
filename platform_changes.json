@@ -129,5 +129,14 @@
       "A",
       "B"
     ]
+  },
+  {
+    "date": "2026-12-11",
+    "title": "Stored prices are the prices traded; weekly reports use the published method",
+    "summary": "A stored closing price is now the price the security traded at that day, and is not changed once final. Before this date the daily update stored the data vendor's adjusted close, which lowered the closes of the sessions just before a distribution's ex-date and restated closes around two splits; stored history has been rewritten as traded. Distributions stay in the ledgers. Splits are held in their own table and applied where the prices of two dates are compared. The weekly reports now take every figure from stored records at the last close before the report day, compare against IASP.L total return in USD, and split each return into a currency part and a local part; the benchmark's currency part is an estimate from the fund's currency weights. A price update on Sunday morning makes Friday's values final before the reports run. METHODOLOGY 8.5, 8.7, 10.3.",
+    "tracks": [
+      "A",
+      "B"
+    ]
   }
 ]
