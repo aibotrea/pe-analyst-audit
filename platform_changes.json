@@ -147,5 +147,14 @@
       "A",
       "B"
     ]
+  },
+  {
+    "date": "2026-12-15",
+    "title": "Memo beta and Rm measured against each market's REIT ETF; IASP.L as fallback",
+    "summary": "Memo beta and Rm are now computed by the platform against the REIT ETF of the primary benchmark that serves the name's market (1343.T Japan, VAP.AX Australia, CFA.SI Singapore and Hong Kong): beta on a year of daily log returns, Rm as the ETF's trailing 5-year total return with distributions reinvested. IASP.L is the fallback, with the reason in the memo; if neither can be used, beta, Rm and alpha are null with a note. The analyst no longer derives Rm itself; before this change its Rm varied between memos. The beta caveat names the benchmark used and is written by the platform. Specialist prompt v2. Conviction and position size do not use alpha and are not affected. The 5-year total return of all four ETFs is below the risk-free rate, so the CAPM hurdle is below it too; memos carry a note. Memos already stored are not changed. METHODOLOGY 3.3, 3.4, 8.7, 13.6, A.3.",
+    "tracks": [
+      "A",
+      "B"
+    ]
   }
 ]

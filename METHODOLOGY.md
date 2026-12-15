@@ -262,52 +262,98 @@ penalises uncertainty regardless of upside potential.
 
 `required_return = Rf + β(Rm - Rf)`; `alpha = E(R) - required_return`.
 
-`Rf` is the current FRED DTB3 rate. `Rm` is IASP.L's trailing return
-computed by the returns module's `calculate_benchmark_return` over a
-1260-trading-day (5-year) trailing window. `β` is the OLS slope of the
-ticker's local-currency daily returns regressed against IASP.L's
-GBP-denominated daily returns over a 252-trading-day (approximately
-12-month) trailing window (see §3.4 caveat). Both still use IASP.L,
-which since 15 December 2026 is the secondary performance benchmark
-(§8.7). §3.4 states what has been decided in its place.
+*In force from 15 December 2026 (UTC).* `Rf` is the current FRED DTB3
+rate. `β` and `Rm` are computed by the platform, not by the analyst,
+against the REIT ETF of the primary benchmark (§8.7) that serves the
+name's market: 1343.T for Japan, VAP.AX for Australia and CFA.SI for
+Singapore and Hong Kong. `β` is the OLS slope of the name's daily log
+returns on the ETF's, on common dates over a trailing 252-trading-day
+(approximately 12-month) window, each in its own quote currency. `Rm`
+is the same ETF's trailing 5-year (1,260-trading-day) total return, an
+annualised log return with distributions reinvested on the ex-date.
+§3.4 states when IASP.L is used instead, and the caveat.
+
+The analyst is given both values and copies them. After the memo is
+written, the platform sets `β` and `Rm` from its own values, recomputes
+alpha from the memo's `E(R)` and `Rf`, and records in the memo the
+benchmark used, the basis (own market, fallback or not available) and
+any value the analyst wrote differently.
+
+Before 15 December 2026, `β` was measured in the same way against
+IASP.L, and this section said that `Rm` was IASP.L's trailing 5-year
+return computed by the returns module. In practice the analyst derived
+`Rm` itself from IASP.L's stored prices: the latest memos of 90 names,
+dated from 15 November to 14 December 2026, carry 22 different values of
+`Rm`, from −4.49% to −3.88%, all on price alone. Those memos are not
+restated.
 
 CAPM output is supporting context, not the primary conviction driver.
-PGain governs sizing; CAPM informs the narrative case.
+PGain governs sizing; CAPM informs the narrative case. Conviction and
+position size do not use `β`, `Rm` or alpha (§4.3).
+
+**A hurdle below the risk-free rate.** On 15 December 2026 the 5-year
+total return of each of the four ETFs was below `Rf` (1343.T +0.19%,
+VAP.AX +3.33%, CFA.SI −2.53% and IASP.L −0.50%, against 4.26%), so the
+required return was below the risk-free rate for every name with a
+beta. Alpha measured against such a hurdle is larger than the return
+over cash. The mechanical review records a note on each memo where this
+holds and does not fail the memo. `Rf` is the US dollar T-bill rate,
+while `Rm` and the name's returns are in local currency; this change
+does not address that mismatch.
 
 ### 3.4  Benchmark Beta and Currency-Basis Caveat
 
-The beta benchmark is **IASP.L** (iShares Asia Property Yield UCITS
-ETF, LSE-listed, GBP-denominated). Since 15 December 2026 it is no
-longer the primary performance benchmark (§8.7), but beta and `Rm`
-still use it.
-
-APAC REITs trade in local currencies (SGD, JPY, HKD, AUD). When the
-returns module regresses a REIT's local-currency closes against
-IASP.L's GBP-denominated closes,
-the computed beta absorbs both property co-movement and FX co-movement.
-CAPM alpha derived from this beta inherits the FX noise.
+*In force from 15 December 2026 (UTC).* Each name's beta and `Rm` are
+measured against its own market's ETF in the primary benchmark (§3.3,
+§8.7). **IASP.L** (iShares Asia Property Yield UCITS ETF, LSE-listed,
+GBP-denominated) is the fallback.
 
 Treatment:
 
+- **Fallback to IASP.L** when the own-market ETF cannot be used: no ETF
+  serves the market; the ETF has no stored close in the seven days
+  before the memo date; it has fewer than 30 daily returns in common
+  with the name; it has fewer than four years of closes in the `Rm`
+  window; or a calendar year in that window has no distribution stored,
+  which would leave the total return incomplete. Beta and `Rm` then both
+  use IASP.L on the same rules, and the memo states the fallback and
+  its reason.
+- **Not available** when IASP.L cannot be used either, for example for a
+  name listed for fewer than 30 trading days. Beta, `Rm` and alpha are
+  then null, and the memo says why.
 - Beta is classified as **Category B** (derived estimate; methodology
-  disclosed). The memo schema rejects memos that omit the currency-
-  basis caveat from `key_assumptions`.
-- The beta regression runs on the raw GBp price series. It is neither
-  FX-adjusted nor distribution-adjusted.
-- *Decided, not yet in use.* On 15 December 2026 the operator decided
-  that beta and `Rm` will be measured against each REIT's own market:
-  the ETF for that market in the primary benchmark (§8.7), in local
-  currency, with IASP.L as the fallback when that ETF's data are not
-  available and a note in the memo whenever the fallback is used.
-  Until that change is made and recorded in `platform_changes.json`,
-  this section applies as written.
+  disclosed). Every memo carries a `beta_caveat` entry in
+  `key_assumptions`, written by the platform, that names the benchmark
+  used or says that the inputs are not available. The memo schema
+  rejects a memo whose caveat does not, and the mechanical review also
+  rejects a memo whose beta or `Rm` differs from the platform's values.
+- The ETFs' distributions before the blend's inception (12 July 2026)
+  are read from a separate table, loaded once from the data vendor for
+  ten years; a distribution repeated within five days at the same
+  amount is left out. Later distributions are those the platform books
+  for the reports (§8.7). The separate table is used only for `Rm`.
 
-**Scope.** This section governs the beta factor only. The same ETF is
-also the platform's secondary performance benchmark and its fallback
-(§8.7), where it *is* restated to USD
-and *is* measured on a total-return basis. The two uses apply different
-transforms to the same underlying series, and the caveat above does not
-carry across to the published performance comparison. See §8.7.
+**Currency basis.** A name and its own-market ETF are usually quoted in
+the same currency. Where they are not, for example a Hong Kong REIT
+against CFA.SI in Singapore dollars, beta also absorbs the co-movement
+of the two currencies, and the caveat says so. On the IASP.L fallback, a
+REIT's local-currency closes are regressed on IASP.L's GBP-denominated
+closes, so beta absorbs both property co-movement and FX co-movement,
+and CAPM alpha inherits the FX noise. No series is FX-adjusted, and beta
+is computed on prices, not on distribution-adjusted returns.
+
+Before 15 December 2026 IASP.L was the beta benchmark for every name,
+under the currency caveat above. Measured on prices to 14 December
+2026, the median beta against the own-market ETF was 0.88 in Japan
+(0.57 against IASP.L), 0.61 in Australia (0.61), 0.85 in Singapore
+(0.36) and 0.99 in Hong Kong (0.61), and the median correlation was
+higher in every market.
+
+**Scope.** This section governs beta and `Rm` in the memo. The
+performance comparison (§8.7) restates every benchmark to USD and
+measures it on total return. The two uses apply different transforms
+to the same series, and the caveat above does not carry across to the
+published performance comparison.
 
 ### 3.5  Input Classification
 
@@ -998,8 +1044,9 @@ IASP.L was the only benchmark until 15 December 2026. About 31% of its
 weight (holdings of 9 December 2026) was in listed property companies
 that are not REITs, which are outside the universe (§1.2). That is why
 it was replaced as the primary benchmark. It remains the secondary
-benchmark, shown beside the blend in every report, and it is the beta
-benchmark of §3.4; the two uses are not the same measurement, and
+benchmark, shown beside the blend in every report, and the fallback for
+beta and `Rm` in the memo (§3.4); the two uses are not the same
+measurement, and
 §3.4's currency caveat does not carry across to this section. The
 change was decided after the operator had seen the blend's return since
 inception, which was below IASP.L's; keeping IASP.L beside the blend
@@ -1418,6 +1465,15 @@ as the secondary benchmark and fallback, and took effect on 15 December
 2026 (UTC). It is recorded in `platform_changes.json`. The date this text
 was committed is in the repository history.
 
+*Amended for the second platform change of 15 December 2026.* §3.3 and
+§3.4 were rewritten, and §8.7, §13.6 and A.3 were revised with them. The
+change measures memo beta and `Rm` against each name's own-market REIT
+ETF, with IASP.L as the fallback, and computes `Rm` in code. It took
+effect at 08:05 UTC on 15 December 2026 and is recorded in
+`platform_changes.json`. Memos stored between that time and the commit
+of this text were produced under these rules. The date this text was
+committed is in the repository history.
+
 ### 13.1  Quarterly Review
 
 **Quarter definition.** Quarters follow the calendar: Q1 (Jan–Mar), Q2
@@ -1693,7 +1749,7 @@ to version.
 |---|---|---|---|
 | GP (per-memo) | `GP_PHASE_A_PROMPT` | `GP_PHASE_A_VERSION` | `v2` |
 | GP (cap resolution) | `GP_PHASE_C_PROMPT` | `GP_PHASE_C_VERSION` | `v3` |
-| Specialist (equity REIT) | `EQUITY_REIT_SYSTEM_PROMPT` | `SPECIALIST_PROMPT_VERSION` | `v1` |
+| Specialist (equity REIT) | `EQUITY_REIT_SYSTEM_PROMPT` | `SPECIALIST_PROMPT_VERSION` | `v2` |
 | Specialist (revision after review) | `REVISION_SYSTEM_PROMPT` | `REVISION_PROMPT_VERSION` | `v1` |
 | Memo reviewer | `REVIEWER_SYSTEM_PROMPT` | `REVIEWER_PROMPT_VERSION` | `v2` |
 | Track A rebalance | `REBALANCE_A_SYSTEM` | `REBALANCE_PROMPT_VERSION` | `v1` |
@@ -1704,7 +1760,8 @@ require a bump to the other. Every decision logged carries the
 constant `ic_interface_v1` — an interface vintage, not an LLM prompt
 vintage, since no LLM sits in the Track B decide loop. The reviewer and
 revision prompt versions are stored with each memo's review record in the
-platform database.
+platform database. From 15 December 2026 the specialist prompt version
+is stored in each memo's market-inputs record (§3.3).
 
 Before 22 November 2026 the field was not stored: a defect left it out of
 the database write, so decisions made before that date carry no prompt
@@ -1775,6 +1832,23 @@ memos valid; the analyst's status equal to the platform's on sixteen of
 sixteen gates; the three reasons required all given; eight of eight passed
 mechanical review and were approved by the reviewer, one after a revision.
 Baseline: v1 as of 5 December 2026.
+
+**Specialist v2, 15 December 2026.** Trigger: the operator's decision of
+15 December 2026 to measure beta and `Rm` against each name's own market
+(§3.4), made with the change of primary benchmark (§8.7); and a deviation
+found while preparing it: `Rm` was derived by the analyst rather than
+computed as §3.3 stated, and it varied between memos. Change: beta, `Rm`
+and the text of the beta caveat are computed in code and given to the
+analyst with each request. The analyst no longer computes beta or derives
+`Rm`. After it replies, the platform sets both, recomputes alpha, writes
+the caveat and records what the analyst wrote. The rest of the prompt is
+unchanged. Expected effect: one `Rm` per benchmark on any date; beta
+measured against the name's own market; no change to conviction or
+position size, which do not use alpha. Tested before deployment without
+the model: the inputs were computed for all 98 names on the live data,
+beta equalled the installed beta function's against the same ETF for
+every name, and the platform's tests passed on the host and in the
+scheduler. The first two memos under it, written in a batch the operator started at 08:15 UTC on 15 December 2026 (CIP.AX and 8977.T), were valid, each on its own market's ETF; the beta and `Rm` the analyst wrote equalled the platform's, both passed mechanical review with the note that the hurdle is below `Rf`, and both were approved. Baseline: v1 as revised on 9 December 2026.
 
 Vintage bumps are at most quarterly. Each is documented with its trigger,
 the change, the expected effect, and the baseline prompt version against
@@ -1914,7 +1988,7 @@ def calculate_capm_return(risk_free: float, beta: float,
 | Distribution data (REITs and benchmarks) | yfinance |
 | FX rates (spot and history) | yfinance |
 | Risk-free rate | FRED series `DTB3` (3-month US T-bill) |
-| Benchmarks | Primary: blend of 1343.T, VAP.AX and CFA.SI (§8.7). Secondary, fallback and beta: IASP.L (iShares Asia Property Yield UCITS ETF) |
+| Benchmarks | Primary: blend of 1343.T, VAP.AX and CFA.SI (§8.7); each ETF is also the beta and `Rm` benchmark for its markets (§3.4). Secondary and fallback: IASP.L (iShares Asia Property Yield UCITS ETF) |
 | US macro series | FRED (`DFF`, `BAMLH0A0HYM2`, `T10Y2Y`, `DTWEXBGS`) |
 | APAC central bank rates | Manual input — MAS, BoJ, HKMA, RBA |
 | SGX filings | api.sgx.com (auth-token) |
