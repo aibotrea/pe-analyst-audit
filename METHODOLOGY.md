@@ -53,6 +53,9 @@ The filters define the universe; the universe is therefore expected to
 change over time as instruments cross thresholds. The universe table in
 SQLite is the canonical source of truth.
 
+Benchmarks (§8.7) are not universe members. They are held in their own
+table, not in the universe table.
+
 Universe maintenance: monthly drift check (Airflow `universe_maintenance`
 DAG, 06:00 SGT on the 1st of each month). The drift check compares
 yfinance metadata to the universe table and logs differences to
@@ -259,24 +262,28 @@ penalises uncertainty regardless of upside potential.
 
 `required_return = Rf + β(Rm - Rf)`; `alpha = E(R) - required_return`.
 
-`Rf` is the current FRED DTB3 rate. `Rm` is the trailing benchmark
-return computed by the returns module's `calculate_benchmark_return`
-over a 1260-trading-day (5-year) trailing window. `β` is the OLS slope
-of the ticker's local-currency daily returns regressed against the
-benchmark's GBP-denominated daily returns over a 252-trading-day
-(approximately 12-month) trailing window (see §3.4 caveat).
+`Rf` is the current FRED DTB3 rate. `Rm` is IASP.L's trailing return
+computed by the returns module's `calculate_benchmark_return` over a
+1260-trading-day (5-year) trailing window. `β` is the OLS slope of the
+ticker's local-currency daily returns regressed against IASP.L's
+GBP-denominated daily returns over a 252-trading-day (approximately
+12-month) trailing window (see §3.4 caveat). Both still use IASP.L,
+which since 15 December 2026 is the secondary performance benchmark
+(§8.7). §3.4 states what has been decided in its place.
 
 CAPM output is supporting context, not the primary conviction driver.
 PGain governs sizing; CAPM informs the narrative case.
 
 ### 3.4  Benchmark Beta and Currency-Basis Caveat
 
-The platform benchmark is **IASP.L** (iShares Asia Property Yield UCITS
-ETF, LSE-listed, GBP-denominated).
+The beta benchmark is **IASP.L** (iShares Asia Property Yield UCITS
+ETF, LSE-listed, GBP-denominated). Since 15 December 2026 it is no
+longer the primary performance benchmark (§8.7), but beta and `Rm`
+still use it.
 
-IASP.L is the platform's only benchmark. APAC REITs trade in local
-currencies (SGD, JPY, HKD, AUD). When the returns module regresses a
-REIT's local-currency closes against IASP.L's GBP-denominated closes,
+APAC REITs trade in local currencies (SGD, JPY, HKD, AUD). When the
+returns module regresses a REIT's local-currency closes against
+IASP.L's GBP-denominated closes,
 the computed beta absorbs both property co-movement and FX co-movement.
 CAPM alpha derived from this beta inherits the FX noise.
 
@@ -286,17 +293,18 @@ Treatment:
   disclosed). The memo schema rejects memos that omit the currency-
   basis caveat from `key_assumptions`.
 - The beta regression runs on the raw GBp price series. It is neither
-  FX-adjusted nor distribution-adjusted, and the platform does not
-  construct per-market REIT benchmarks. The single-benchmark choice is
-  retained for consistency and for the Substack reader's audit
-  experience.
-- *Future enhancement.* If calibration review establishes that this
-  currency-basis noise materially drives mis-calibration, an
-  FX-adjusted benchmark or per-market benchmark composition will be
-  considered.
+  FX-adjusted nor distribution-adjusted.
+- *Decided, not yet in use.* On 15 December 2026 the operator decided
+  that beta and `Rm` will be measured against each REIT's own market:
+  the ETF for that market in the primary benchmark (§8.7), in local
+  currency, with IASP.L as the fallback when that ETF's data are not
+  available and a note in the memo whenever the fallback is used.
+  Until that change is made and recorded in `platform_changes.json`,
+  this section applies as written.
 
 **Scope.** This section governs the beta factor only. The same ETF is
-also the platform's performance benchmark, where it *is* restated to USD
+also the platform's secondary performance benchmark and its fallback
+(§8.7), where it *is* restated to USD
 and *is* measured on a total-return basis. The two uses apply different
 transforms to the same underlying series, and the caveat above does not
 carry across to the published performance comparison. See §8.7.
@@ -970,15 +978,64 @@ therefore separable at every point in the record.
 
 ### 8.7  Performance Measurement and Benchmark Basis
 
-The performance benchmark is IASP.L, the same ETF used for the beta factor
-in §3.4 — but the two uses are not the same measurement, and §3.4's
-currency caveat does not carry across to this section.
+**Primary and secondary benchmark.** From 15 December 2026 the primary
+performance benchmark is a blend of three REIT ETFs, one for each part of
+the target markets (§1.2):
 
-**Total return, not price.** IASP.L is a distributing ETF. Measuring it on
-raw closing prices would understate its return and flatter the tracks by
-construction. The benchmark is therefore made total-return by the same
-operation applied to the book: an explicit ledger of the benchmark's
-distributions, added to its price level.
+| ETF | Market | Quote | Weight |
+|---|---|---|---|
+| NEXT FUNDS REIT INDEX ETF (1343.T) | Japan | JPY | 38.35% |
+| Vanguard Australian Property Securities Index ETF (VAP.AX) | Australia | AUD | 31.78% |
+| Amova-StraitsTrading Asia ex Japan REIT ETF (CFA.SI; formerly NikkoAM) | Singapore and Hong Kong | SGD | 29.87% |
+
+The weights are the country split of IASP.L's REIT holdings in the
+issuer's holdings file of 9 December 2026, with its property companies
+that are not REITs, and its New Zealand and Korean holdings, left out.
+The ETFs and weights were fixed before any return of the blend was
+computed.
+
+IASP.L was the only benchmark until 15 December 2026. About 31% of its
+weight (holdings of 9 December 2026) was in listed property companies
+that are not REITs, which are outside the universe (§1.2). That is why
+it was replaced as the primary benchmark. It remains the secondary
+benchmark, shown beside the blend in every report, and it is the beta
+benchmark of §3.4; the two uses are not the same measurement, and
+§3.4's currency caveat does not carry across to this section. The
+change was decided after the operator had seen the blend's return since
+inception, which was below IASP.L's; keeping IASP.L beside the blend
+keeps the comparison with the former benchmark visible.
+
+The blend is not wholly in scope either. The Singapore and Hong Kong ETF
+also holds REITs in India and elsewhere in Asia, about a fifth of that
+ETF in the latest holdings report read (December 2024), and gives Hong
+Kong a smaller weight than the target. About 6% of the blend lies
+outside the target markets.
+
+**How the blend is computed.** Each ETF's value in USD is its close at
+the stored exchange rate (§1.3), plus its distributions held as cash at
+the USD amount fixed when posted (the convention below). The blend is
+rebalanced to its weights at the last weekday of each month and
+chain-linked across those dates. It starts at inception, from the closes
+of Friday 10 July 2026. The weights are reviewed once a year, in
+December; a change of weight or of ETF takes effect from a month end
+and does not restate earlier periods. Reports already published against
+IASP.L are not changed.
+
+**Fallback.** If any ETF in the blend has no close in the seven days up
+to a date a figure needs, or no exchange rate for that date, the figure
+uses IASP.L in the blend's place, and the report says so in a note
+beside it. The switch is per figure: it changes no stored data and
+switches nothing permanently. If IASP.L is not available either, the
+figure is `n/a` with a note naming both (see the last paragraph of this
+section). Replacement ETFs for each market have been named but are not
+in use; a replacement would be a dated change recorded in
+`platform_changes.json`.
+
+**Total return, not price.** IASP.L and the three ETFs of the blend all
+distribute. Measuring them on raw closing prices would understate their
+return and flatter the tracks by construction. Each benchmark is
+therefore made total-return by the same operation applied to the book:
+an explicit ledger of its distributions, added to its price level.
 
 The platform does **not** use a vendor-adjusted (back-adjusted) close for
 this purpose. An adjusted-close series is a *reinvested* total-return
@@ -994,19 +1051,22 @@ the platform's own history.
 **Symmetry of income booking.** Benchmark distributions are booked on the
 identical convention to the book's own: ex-date entitlement, gross, USD
 value fixed at posting FX and never re-marked. Both ledgers begin empty at
-inception and post forward.
+inception and post forward. The distributions of the blend's ETFs from
+inception to 15 December 2026 were posted on that date, when the ETFs
+were added, at the exchange rate stored for each ex-date.
 
-**Dual currency basis.** The benchmark is quoted in GBp; the tracks are
-USD. Two figures are published side by side for every period:
+**Dual currency basis (IASP.L).** IASP.L is quoted in GBp; the tracks
+are USD. Two figures are published side by side for every period:
 
 - `benchmark_twr_gbp` — the benchmark's return in its native currency.
 - `benchmark_twr_usd` — the benchmark restated to USD at point-in-time
   rates (§1.3), which is the like-for-like comparison against a USD book.
 
-Active return is the track's return minus `benchmark_twr_usd`. Neither
-benchmark figure is suppressed: the native-currency figure is what the
-London quote did, and the USD figure is what a USD investor would have
-experienced. The difference between the two is the move of GBP against
+Active return is reported against both benchmarks: the track's return
+minus the blend's total return in USD, and minus `benchmark_twr_usd`.
+Neither IASP.L figure is suppressed: the native-currency figure is
+what the London quote did, and the USD figure is what a USD investor
+would have experienced. The difference between the two is the move of GBP against
 USD over the window. It is not the currency effect of the fund's
 holdings, which are Japanese, Australian, Hong Kong and Singapore
 assets, and it is not reported as one.
@@ -1016,7 +1076,9 @@ return with its split into a currency part and a local part. For a
 track the split is taken from the records: the currency part is the
 value of open positions, sale proceeds and distributions at the
 exchange rates that applied, minus their value at each leg's entry
-rate. For the benchmark it is an estimate and is labelled as one: the
+rate. For the blend it is exact: the blend in USD minus the same blend
+in each ETF's quote currency, with the same weights and rebalancing
+dates. For IASP.L it is an estimate and is labelled as one: the
 fund's currency weights, from the issuer's holdings file, times each
 currency's move against USD, in weekly steps, each step using the
 latest weights dated on or before it. The report states the date of
@@ -1125,7 +1187,7 @@ portfolio-only headline notification via OpenClaw to phone.
 
 | Report | OpenClaw headline (phone) | Email content |
 |---|---|---|
-| Track A weekly status | NAV; return against the benchmark in USD and the active return; number of decisions in the week | NAV, invested at market and at cost, cash, distributions received; country and sector exposure at market; return, benchmark total return in USD and active return, each split into currency and local parts (§8.7), with the benchmark in GBP for reference; the week's GP decisions |
+| Track A weekly status | NAV; return against the REIT ETF blend and IASP.L in USD, with the active return against each; number of decisions in the week | NAV, invested at market and at cost, cash, distributions received; country and sector exposure at market; return, the total return in USD of the REIT ETF blend and of IASP.L, and the active return against each, each split into currency and local parts (§8.7), with IASP.L in GBP for reference and a note whenever IASP.L stands in for the blend; the week's GP decisions |
 | Track B weekly status | Same + queue pending count | Same as Track A + the week's IC decisions + queue ageing + open rebalance windows |
 | Platform technical | None — email only | DAG run summary, ingestion freshness per source, atomicity reconciliation result, Restic backup status, SQLite integrity check, disk usage, ChromaDB collection counts |
 
@@ -1241,8 +1303,9 @@ lists the changes that fall inside its period and those made between the
 period end and the run date.
 
 The quarterly post carries, subject to operator judgement at publication
-time: the headline (each track's total return in USD, the benchmark on
-both currency bases, and each track's return against the benchmark); the
+time: the headline (each track's total return in USD, the REIT ETF
+blend in USD and IASP.L on both currency bases, and each track's return
+against each); the
 themes of the quarter; the market over the period; how each track
 invested; what drove the result; the comparison of the two tracks
 (§13.4); PGain calibration (§13.3); platform changes; the position since
@@ -1348,6 +1411,13 @@ stored and took effect on 11 December 2026 (UTC). It is recorded in
 `platform_changes.json`. The date this text was committed is in the
 repository history.
 
+*Amended for the platform change of 15 December 2026.* §1.2, §3.3, §3.4,
+§8.7, §10.3, §11.4, §13.1, §13.2 and A.3 were revised. The change makes a
+blend of three REIT ETFs the primary performance benchmark, keeps IASP.L
+as the secondary benchmark and fallback, and took effect on 15 December
+2026 (UTC). It is recorded in `platform_changes.json`. The date this text
+was committed is in the repository history.
+
 ### 13.1  Quarterly Review
 
 **Quarter definition.** Quarters follow the calendar: Q1 (Jan–Mar), Q2
@@ -1383,8 +1453,9 @@ redemptions, so the change in NAV is the return. It is decomposed into
 realised P&L, unrealised P&L, distributions received and interest on idle
 cash.
 
-**Track comparison.** Both tracks are compared against the benchmark on
-the dual-basis, total-return convention of §8.7, net of costs; and against
+**Track comparison.** Both tracks are compared against the REIT ETF
+blend and against IASP.L on the total-return convention of §8.7, net of
+costs; and against
 each other, which is the measure of the operator's value-add or
 value-detract (§13.4).
 
@@ -1407,7 +1478,7 @@ NAV; the holding period of positions sold; the number of positions in
 profit and the average gain and loss; and concentration and cash at the
 period end.
 
-**Market backdrop.** The benchmark by month, the price change of the
+**Market backdrop.** Both benchmarks by month, the price change of the
 universe by market and by sector (local currency, before distributions),
 currencies against the US dollar, and the macro series the platform
 stores. These are reported as observations. The review attributes no cause
@@ -1459,6 +1530,9 @@ scored from the position legs they opened:
 - `excess_vs_iaspl_pct` — return less the benchmark's total return in USD
   over each leg's own holding window. The benchmark's return in GBP over
   the same window is recorded beside it (§8.7).
+- `excess_vs_primary_pct` — return less the REIT ETF blend's total
+  return in USD over the same windows, with `primary_basis` stating
+  whether the blend was used or IASP.L stood in for it (§8.7).
 - `disposition` — how the position stood at the period end: one of
   `closed_per_thesis`, `reversed`, `forced`, `manual_or_legacy`,
   `still_open`.
@@ -1470,7 +1544,9 @@ and no purchase was booked.
 
 **Non-acted decisions** (`reject`, `hold`, `hold_inaction`) are scored as
 counterfactuals: the price return, in local currency, from `decided_at` to
-the period end, against the benchmark's price return over the same window.
+the period end, against the price return of IASP.L and, separately, of
+the REIT ETF blend (each ETF's price in its own currency, at the blend's
+weights) over the same window.
 A decision with no price within seven days of either date is reported as
 having no data. It is never scored as zero (§8.7).
 
@@ -1834,11 +1910,11 @@ def calculate_capm_return(risk_free: float, beta: float,
 
 | Domain | Source |
 |---|---|
-| Price data (REITs and benchmark) | yfinance |
-| Distribution data (REITs and benchmark) | yfinance |
+| Price data (REITs and benchmarks) | yfinance |
+| Distribution data (REITs and benchmarks) | yfinance |
 | FX rates (spot and history) | yfinance |
 | Risk-free rate | FRED series `DTB3` (3-month US T-bill) |
-| Benchmark | IASP.L (iShares Asia Property Yield UCITS ETF) |
+| Benchmarks | Primary: blend of 1343.T, VAP.AX and CFA.SI (§8.7). Secondary, fallback and beta: IASP.L (iShares Asia Property Yield UCITS ETF) |
 | US macro series | FRED (`DFF`, `BAMLH0A0HYM2`, `T10Y2Y`, `DTWEXBGS`) |
 | APAC central bank rates | Manual input — MAS, BoJ, HKMA, RBA |
 | SGX filings | api.sgx.com (auth-token) |

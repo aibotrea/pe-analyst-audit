@@ -138,5 +138,14 @@
       "A",
       "B"
     ]
+  },
+  {
+    "date": "2026-12-15",
+    "title": "Primary benchmark is now a blend of three REIT ETFs; IASP.L kept beside it",
+    "summary": "The primary performance benchmark is now a blend of three REIT ETFs, 1343.T (Japan) 38.35%, VAP.AX (Australia) 31.78% and CFA.SI (Singapore and Hong Kong) 29.87%, in USD with distributions, rebalanced at each month end and measured from inception. The weights are the country split of IASP.L's REIT holdings of 9 December 2026. IASP.L, about 31% of which was in property companies that are not REITs, is kept beside the blend in every report as the secondary benchmark, and stands in for the blend, with a note, for any figure the blend cannot give. Active return is reported against both. Benchmarks now have their own table and IASP.L has left the universe table. The change was decided after the blend's return since inception had been seen. Beta and CAPM still use IASP.L until a later change. Reports already published are not changed. METHODOLOGY 1.2, 3.3, 3.4, 8.7, 10.3, 11.4, 13.1, 13.2, A.3.",
+    "tracks": [
+      "A",
+      "B"
+    ]
   }
 ]
